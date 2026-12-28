@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0b0d10">
+<title>Mini-test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0d10;color:#eef1f4;font:17px -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);max-width:480px;margin:auto}
+h1{font-size:22px;margin:0 0 12px}h2{font-size:17px;margin:0 0 8px}
+.c{background:#161a20;border-radius:16px;padding:16px;margin-bottom:12px}
+#phase{text-align:center;text-transform:uppercase;letter-spacing:2px;color:#9aa4af}
+#time{text-align:center;font-size:110px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.work{color:#c6f24e}.rest{color:#5ec8ff}
+button,select{width:100%;min-height:56px;border:0;border-radius:14px;font-family:inherit;font-size:18px;font-weight:600;background:#262c35;color:#eef1f4;margin-top:8px}
+button.main{background:#c6f24e;color:#0b0d10}
+label{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+input[type=checkbox]{width:28px;height:28px}input[type=range]{width:55%}
+svg{display:block;margin:auto;width:220px}
+pre{white-space:pre-wrap;font-size:13px;color:#9aa4af;margin:0}
+small{color:#9aa4af}
+</style></head><body>
+<h1>Mini-test technique</h1>
+
+<div class="c">
+ <div id="phase">Prêt</div>
+ <div id="time">20</div>
+ <div id="round" style="text-align:center">3 tours : 20 s effort, 10 s repos</div>
+ <button class="main" id="go">Démarrer</button>
+ <button id="stop">Arrêter</button>
+</div>
+
+<div class="c">
+ <label>Bips <input type="checkbox" id="beeps" checked></label>
+ <label>Voix <input type="checkbox" id="voice" checked></label>
+ <label>Volume des bips <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8"></label>
+ <small>Mode audio (essayez les deux avec votre musique et le mode silencieux)</small>
+ <select id="mode"><option value="playback">Prioritaire</option><option value="transient">Avec ma musique</option></select>
+ <button id="try">Essayer bip et voix</button>
+</div>
+
+<div class="c">
+ <h2>Animation (démonstration seulement)</h2>
+ <svg viewBox="0 0 200 220" fill="none" stroke="#eef1f4" stroke-width="9" stroke-linecap="round">
+  <circle cx="100" cy="40" r="20"/>
+  <path d="M100 68V140M100 140L75 200M100 140L125 200M100 80L65 135"/>
+  <path d="M100 80Q160 95 140 25" stroke="#c6f24e" stroke-width="2" stroke-dasharray="4 8"/>
+  <path id="arm" d="M100 80L135 135" stroke="#c6f24e"/>
+ </svg>
+ <div id="step" style="text-align:center">Position de départ</div>
+ <button id="slow">Ralenti : non</button>
+</div>
+
+<div class="c"><h2>Diagnostic</h2><pre id="diag"></pre><button id="copy">Copier le résultat</button></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const PLAN=[{n:"Préparez-vous",d:5,k:""}];
+for(let i=1;i<=3;i++){PLAN.push({n:"Effort",d:20,k:"work",r:i});if(i<3)PLAN.push({n:"Repos",d:10,k:"rest",r:i})}
+let ctx,start=0,elapsed=0,running=false,lastIdx=-1,lastSec=-1,lock=null,lockState="non demandé";
+
+function initAudio(){
+ try{if(navigator.audioSession)navigator.audioSession.type=$("mode").value}catch(e){}
+ ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+ if(ctx.state!=="running")ctx.resume();
+}
+function beep(f=880,d=.15){
+ if(!$("beeps").checked||!ctx)return;
+ const o=ctx.createOscillator(),g=ctx.createGain(),v=+$("vol").value;
+ o.frequency.value=f;g.gain.value=v;o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+d);
+}
+function say(t){
+ if(!$("voice").checked||!window.speechSynthesis)return;
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";
+ const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("fr")&&v.localService);if(v)u.voice=v;
+ speechSynthesis.speak(u);
+}
+async function wake(){
+ if(!navigator.wakeLock){lockState="non disponible";return diag()}
+ try{lock=await navigator.wakeLock.request("screen");lockState="actif";
+  lock.addEventListener("release",()=>{lockState="relâché";diag()})}
+ catch(e){lockState="refusé ("+e.name+")"}
+ diag();
+}
+// Le temps est calculé à partir de l'horloge : il reste juste après une mise en arrière-plan.
+function tick(){
+ if(!running)return;
+ let t=(elapsed+Date.now()-start)/1000,i=0;
+ while(i<PLAN.length&&t>=PLAN[i].d){t-=PLAN[i].d;i++}
+ if(i===PLAN.length){reset("Terminé");beep(1320,.6);say("Test terminé, bravo");return}
+ const p=PLAN[i],left=Math.ceil(p.d-t);
+ if(i!==lastIdx){lastIdx=i;lastSec=left;beep(p.k==="rest"?520:1100,.4);say(p.n+(p.r?", tour "+p.r:""))}
+ else if(left!==lastSec){lastSec=left;if(left<=3)beep()}
+ $("phase").textContent=p.n;$("time").textContent=left;$("time").className=p.k;
+ $("round").textContent=p.r?"Tour "+p.r+" sur 3":"";
+}
+function reset(label){
+ running=false;elapsed=0;lastIdx=lastSec=-1;
+ $("phase").textContent=label;$("time").textContent=20;$("time").className="";$("go").textContent="Démarrer";
+ $("round").textContent="3 tours : 20 s effort, 10 s repos";
+ if(lock)lock.release().catch(()=>{});
+}
+$("go").onclick=()=>{
+ initAudio();
+ if(running){elapsed+=Date.now()-start;running=false;$("go").textContent="Reprendre";$("phase").textContent="Pause";if(window.speechSynthesis)speechSynthesis.cancel();if(lock)lock.release().catch(()=>{})}
+ else{start=Date.now();running=true;lastIdx=-1;$("go").textContent="Pause";wake();tick()}
+};
+$("stop").onclick=()=>{if(window.speechSynthesis)speechSynthesis.cancel();reset("Arrêté")};
+$("try").onclick=()=>{initAudio();beep();say("Ceci est un essai de la voix")};
+$("mode").onchange=()=>{initAudio();diag()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&running){initAudio();wake();tick()}});
+setInterval(tick,100);
+
+let slow=false,phase=0,prev;
+$("slow").onclick=()=>{slow=!slow;$("slow").textContent="Ralenti : "+(slow?"oui":"non")};
+function anim(ts){
+ phase+=(prev?ts-prev:0)/(slow?8000:3000);prev=ts;
+ const x=(1-Math.cos(phase*2*Math.PI))/2,a=(1-x)*1.0+x*-0.95;
+ $("arm").setAttribute("d",`M100 80L${100+65*Math.cos(a)} ${80+65*Math.sin(a)}`);
+ const s=phase%1;$("step").textContent=x<.05?"Position de départ":x>.95?"Position finale":s<.5?"Montée":"Retour";
+ requestAnimationFrame(anim);
+}
+requestAnimationFrame(anim);
+
+let offline="en préparation",persist="inconnu";
+function diag(){
+ const fr=window.speechSynthesis?speechSynthesis.getVoices().filter(v=>v.lang.startsWith("fr")):[];
+ const ios=(navigator.userAgent.match(/Version\/([\d.]+)/)||[])[1]||"inconnue";
+ $("diag").textContent=[
+  "Version Safari : "+ios,
+  "Ouvert depuis l'écran d'accueil : "+(matchMedia("(display-mode: standalone)").matches||navigator.standalone?"oui":"non"),
+  "Réseau : "+(navigator.onLine?"connecté":"hors ligne"),
+  "Disponible hors ligne : "+offline,
+  "Écran allumé : "+lockState,
+  "Voix françaises : "+fr.length+" (locales : "+fr.filter(v=>v.localService).length+")",
+  "Stockage protégé : "+persist,
+  "Mode audio réglable : "+(navigator.audioSession?"oui":"non")
+ ].join("\n");
+}
+$("copy").onclick=()=>navigator.clipboard.writeText($("diag").textContent).then(()=>$("copy").textContent="Copié").catch(()=>$("copy").textContent="Copie impossible : faites une capture");
+if(window.speechSynthesis)speechSynthesis.onvoiceschanged=diag;
+addEventListener("online",diag);addEventListener("offline",diag);
+if("serviceWorker" in navigator){
+ navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>{offline="oui";diag()}).catch(()=>{offline="non";diag()});
+}else offline="non";
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().then(p=>{persist=p?"oui":"non";diag()});
+diag();
+</script>
+</body></html>
