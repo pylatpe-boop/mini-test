@@ -24,7 +24,7 @@ svg{display:block;margin:auto;width:220px}
 pre{white-space:pre-wrap;font-size:13px;color:#9aa4af;margin:0}
 small{color:#9aa4af}
 </style></head><body>
-<h1>Mini-test technique</h1>
+<h1>Mini-test technique <small>v2</small></h1>
 
 <div class="c">
  <div id="phase">Prêt</div>
@@ -39,7 +39,7 @@ small{color:#9aa4af}
  <label>Voix <input type="checkbox" id="voice" checked></label>
  <label>Volume des bips <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8"></label>
  <small>Mode audio (essayez les deux avec votre musique et le mode silencieux)</small>
- <select id="mode"><option value="playback">Prioritaire</option><option value="transient">Avec ma musique</option></select>
+ <select id="mode"><option value="transient">Avec ma musique</option><option value="ambient">Mélangé (suit le mode silencieux)</option><option value="playback">Prioritaire (coupe la musique)</option></select>
  <button id="try">Essayer bip et voix</button>
 </div>
 
@@ -62,6 +62,7 @@ const $=id=>document.getElementById(id);
 const PLAN=[{n:"Préparez-vous",d:5,k:""}];
 for(let i=1;i<=3;i++){PLAN.push({n:"Effort",d:20,k:"work",r:i});if(i<3)PLAN.push({n:"Repos",d:10,k:"rest",r:i})}
 let ctx,start=0,elapsed=0,running=false,lastIdx=-1,lastSec=-1,lock=null,lockState="non demandé";
+try{if(navigator.audioSession)navigator.audioSession.type="transient"}catch(e){}
 
 function initAudio(){
  try{if(navigator.audioSession)navigator.audioSession.type=$("mode").value}catch(e){}
